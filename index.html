@@ -296,7 +296,7 @@ const Voice = (() => {
     const rank=v=>/zh[-_]TW/i.test(v.lang)?0:/zh[-_]HK/i.test(v.lang)?1:2;
     return speechSynthesis.getVoices().filter(v=>/^zh/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)); };
   const pick=()=>{ const zh=zhVoices();
-    voice = zh.find(v=>v.voiceURI===Cfg.d.voiceURI) || zh[0] || null; };
+    voice = Cfg.d.voiceURI ? (zh.find(v=>v.voiceURI===Cfg.d.voiceURI)||null) : null; };  // 空值＝系統預設（不指定 voice）
   if('speechSynthesis' in window){ pick(); speechSynthesis.onvoiceschanged=pick; }
   const keep=[];   // 保留參照，避免 Safari 回收 utterance 導致語音中斷
   // iOS Safari：必須在使用者點擊的當下呼叫一次 speak，之後的計時語音才會發聲
@@ -479,9 +479,9 @@ function finish(completed){
 const LANG_LABEL=l=>/zh[-_]TW/i.test(l)?'台灣':/zh[-_]HK/i.test(l)?'香港':/zh[-_]CN/i.test(l)?'中國大陸':l;
 function fillVoices(){
   const sel=$('voiceSel'), vs=Voice.list(); Voice.refresh(); sel.innerHTML='';
-  if(!vs.length){ const o=document.createElement('option'); o.textContent='無可用中文語音'; o.value=''; sel.appendChild(o); return; }
+  const d=document.createElement('option'); d.value=''; d.textContent='系統預設（跟隨 Safari）'; sel.appendChild(d);
   vs.forEach(v=>{ const o=document.createElement('option'); o.value=v.voiceURI; o.textContent=`${v.name.replace(/\s*\(.*\)\s*$/,'')}（${LANG_LABEL(v.lang)}）`; sel.appendChild(o); });
-  if(Voice.current()) sel.value=Voice.current().voiceURI;
+  sel.value=Voice.current()?Voice.current().voiceURI:'';
 }
 function showRate(){ $('rateVal').textContent=Cfg.d.rate.toFixed(2)+'×'; }
 fillVoices();
