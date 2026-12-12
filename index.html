@@ -28,7 +28,7 @@
   @keyframes fade{from{opacity:0}to{opacity:1}}
 
   /* ── 人物 ── */
-  .stage{position:relative;width:min(80vw,340px);aspect-ratio:400/420;flex:none}
+  .stage{position:relative;width:min(80vw,340px,36vh);aspect-ratio:400/420;flex:none}
   .aura{
     position:absolute;left:50%;top:44%;width:92%;aspect-ratio:1;margin:0;
     transform:translate(-50%,-50%) scale(.82);border-radius:50%;
@@ -62,6 +62,15 @@
   .btn.ghost{border-color:var(--faint);color:var(--dim);font-size:13px;letter-spacing:.3em;padding:10px 26px 10px 30px;margin-top:18px}
   .btn.ghost:hover{color:var(--line);border-color:var(--dim);box-shadow:none}
   .row{display:flex;gap:14px}
+  .opts{display:flex;flex-direction:column;gap:12px;margin-top:22px;align-items:center;font-size:13px;color:var(--dim);letter-spacing:.1em}
+  .opts label{display:flex;align-items:center;gap:10px}
+  .opts select{
+    background:rgba(255,255,255,.04);color:var(--line);border:1px solid var(--faint);border-radius:8px;
+    font:inherit;font-size:13px;padding:6px 8px;max-width:48vw;min-width:150px;
+  }
+  .opts input[type=range]{width:150px;accent-color:#9cb8ff}
+  #rateVal{width:3.2em;color:var(--line);font-variant-numeric:tabular-nums}
+  .chip.sm{padding:5px 12px;font-size:12px}
   .link{
     position:absolute;top:max(18px,env(safe-area-inset-top));right:22px;
     appearance:none;background:none;border:none;color:var(--dim);font:inherit;font-size:13px;letter-spacing:.2em;cursor:pointer;padding:6px
@@ -111,6 +120,10 @@
     <button class="chip sel" data-min="5">5 分鐘</button>
     <button class="chip" data-min="10">10 分鐘</button>
     <button class="chip" data-min="15">15 分鐘</button>
+  </div>
+  <div class="opts">
+    <label>語音 <select id="voiceSel"></select><button class="chip sm" id="testVoice">試聽</button></label>
+    <label>語速 <input type="range" id="rate" min="0.6" max="1" step="0.02"><span id="rateVal"></span></label>
   </div>
   <button class="btn" id="startBtn">開始冥想</button>
   <p class="note">建議戴上耳機、開啟聲音。語音引導使用瀏覽器內建的中文語音。</p>
@@ -175,6 +188,15 @@ const pad = n => String(n).padStart(2,'0');
 const fmtClock = s => `${pad(Math.floor(s/60))}:${pad(Math.floor(s%60))}`;
 const fmtDur = s => { s=Math.round(s); const m=Math.floor(s/60), r=s%60; return m? `${m} 分 ${pad(r)} 秒` : `${r} 秒`; };
 function show(id){ document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id)); }
+
+/* ───────── 設定（語音、語速）───────── */
+const CFG_KEY='meditation-settings-v1';
+const Cfg={
+  d:{ voiceURI:'', rate:.78 },
+  load(){ try{ Object.assign(this.d, JSON.parse(localStorage.getItem(CFG_KEY))||{}); }catch(e){} },
+  save(){ try{ localStorage.setItem(CFG_KEY, JSON.stringify(this.d)); }catch(e){} }
+};
+Cfg.load();
 
 /* ───────── 音樂：以 Web Audio 即時合成（無需下載、無版權問題）───────── */
 const Music = (() => {
@@ -256,7 +278,7 @@ const Music = (() => {
   }
   function pause(){ if(ctx && running) ctx.suspend(); }
   function resume(){ if(ctx && running) ctx.resume(); }
-  function duck(on){ if(master) master.gain.setTargetAtTime(on?.38:.9, ctx.currentTime, .6); }
+  function duck(on){ if(master&&ctx) master.gain.setTargetAtTime(on?.38:.9, ctx.currentTime, .6); }
   function stop(fade=3){
     if(!ctx) return; running=false; clearTimeout(timer);
     const c=ctx, s=srcs; srcs=[]; ctx=null;
@@ -270,9 +292,11 @@ const Music = (() => {
 /* ───────── 語音引導（瀏覽器 speechSynthesis，zh-TW）───────── */
 const Voice = (() => {
   let voice=null, active=0;
-  const pick=()=>{ if(!('speechSynthesis' in window))return;
-    const vs=speechSynthesis.getVoices();
-    voice = vs.find(v=>/zh[-_]TW/i.test(v.lang)) || vs.find(v=>/zh[-_](HK|CN)|zh/i.test(v.lang)) || null; };
+  const zhVoices=()=>{ if(!('speechSynthesis' in window)) return [];
+    const rank=v=>/zh[-_]TW/i.test(v.lang)?0:/zh[-_]HK/i.test(v.lang)?1:2;
+    return speechSynthesis.getVoices().filter(v=>/^zh/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)); };
+  const pick=()=>{ const zh=zhVoices();
+    voice = zh.find(v=>v.voiceURI===Cfg.d.voiceURI) || zh[0] || null; };
   if('speechSynthesis' in window){ pick(); speechSynthesis.onvoiceschanged=pick; }
   const keep=[];   // 保留參照，避免 Safari 回收 utterance 導致語音中斷
   // iOS Safari：必須在使用者點擊的當下呼叫一次 speak，之後的計時語音才會發聲
@@ -288,7 +312,7 @@ const Voice = (() => {
     pick();
     const u=new SpeechSynthesisUtterance(text);
     u.lang='zh-TW'; if(voice) u.voice=voice;
-    u.rate=.78; u.pitch=.92; u.volume=1;
+    u.rate=Cfg.d.rate; u.pitch=.92; u.volume=1;
     keep.push(u);
     u.onstart=()=>{ active++; Music.duck(true); };
     const end=()=>{ const i=keep.indexOf(u); if(i>-1) keep.splice(i,1);
@@ -300,7 +324,7 @@ const Voice = (() => {
   function cancel(){ if('speechSynthesis' in window){ speechSynthesis.cancel(); try{speechSynthesis.resume()}catch(e){} } active=0; }
   function pause(){ if('speechSynthesis' in window) try{speechSynthesis.pause()}catch(e){} }
   function resume(){ if('speechSynthesis' in window) try{speechSynthesis.resume()}catch(e){} }
-  return { speak, cancel, unlock, pause, resume };
+  return { speak, cancel, unlock, pause, resume, list:zhVoices, current:()=>voice, refresh:pick };
 })();
 
 /* ───────── 引導腳本（依時長自動編排）───────── */
@@ -450,6 +474,23 @@ function finish(completed){
   S=null;
   show('done');
 }
+
+/* ───────── 語音／語速設定介面 ───────── */
+const LANG_LABEL=l=>/zh[-_]TW/i.test(l)?'台灣':/zh[-_]HK/i.test(l)?'香港':/zh[-_]CN/i.test(l)?'中國大陸':l;
+function fillVoices(){
+  const sel=$('voiceSel'), vs=Voice.list(); Voice.refresh(); sel.innerHTML='';
+  if(!vs.length){ const o=document.createElement('option'); o.textContent='無可用中文語音'; o.value=''; sel.appendChild(o); return; }
+  vs.forEach(v=>{ const o=document.createElement('option'); o.value=v.voiceURI; o.textContent=`${v.name.replace(/\s*\(.*\)\s*$/,'')}（${LANG_LABEL(v.lang)}）`; sel.appendChild(o); });
+  if(Voice.current()) sel.value=Voice.current().voiceURI;
+}
+function showRate(){ $('rateVal').textContent=Cfg.d.rate.toFixed(2)+'×'; }
+fillVoices();
+if('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged',fillVoices);
+$('voiceSel').addEventListener('focus',fillVoices);
+$('voiceSel').onchange=e=>{ Cfg.d.voiceURI=e.target.value; Cfg.save(); Voice.refresh(); };
+$('rate').value=Cfg.d.rate; showRate();
+$('rate').oninput=e=>{ Cfg.d.rate=+e.target.value; Cfg.save(); showRate(); };
+$('testVoice').onclick=()=>{ Voice.cancel(); Voice.speak('你好，這是語音試聽。讓我們一起放鬆，慢慢地吸氣。'); };
 
 /* ───────── 事件 ───────── */
 $('startBtn').onclick=startSession;
