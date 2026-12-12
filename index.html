@@ -271,18 +271,31 @@ const Voice = (() => {
     const vs=speechSynthesis.getVoices();
     voice = vs.find(v=>/zh[-_]TW/i.test(v.lang)) || vs.find(v=>/zh[-_](HK|CN)|zh/i.test(v.lang)) || null; };
   if('speechSynthesis' in window){ pick(); speechSynthesis.onvoiceschanged=pick; }
+  const keep=[];   // 保留參照，避免 Safari 回收 utterance 導致語音中斷
+  // iOS Safari：必須在使用者點擊的當下呼叫一次 speak，之後的計時語音才會發聲
+  function unlock(){
+    if(!('speechSynthesis' in window)) return;
+    pick();
+    const u=new SpeechSynthesisUtterance(' ');
+    u.volume=0; u.lang='zh-TW';
+    speechSynthesis.speak(u);
+  }
   function speak(text){
     if(!('speechSynthesis' in window)) return;
+    pick();
     const u=new SpeechSynthesisUtterance(text);
     u.lang='zh-TW'; if(voice) u.voice=voice;
     u.rate=.78; u.pitch=.92; u.volume=1;
+    keep.push(u);
     u.onstart=()=>{ active++; Music.duck(true); };
-    const end=()=>{ active=Math.max(0,active-1); if(!active) Music.duck(false); };
+    const end=()=>{ const i=keep.indexOf(u); if(i>-1) keep.splice(i,1);
+      active=Math.max(0,active-1); if(!active) Music.duck(false); };
     u.onend=end; u.onerror=end;
+    try{ speechSynthesis.resume(); }catch(e){}
     speechSynthesis.speak(u);
   }
   function cancel(){ if('speechSynthesis' in window) speechSynthesis.cancel(); active=0; }
-  return { speak, cancel };
+  return { speak, cancel, unlock };
 })();
 
 /* ───────── 引導腳本（依時長自動編排）───────── */
@@ -360,6 +373,7 @@ const ease=x=>.5-.5*Math.cos(Math.PI*x);
 
 async function startSession(){
   const T=selMin*60;
+  Voice.unlock();   // 必須在點擊事件內同步執行（iOS Safari）
   S={ T, cues:buildCues(T), idx:0, t0:Date.now(), start:new Date(), timer:null, raf:null, finished:false };
   show('session');
   $('caption').textContent=''; setPhase('準備'); $('clock').textContent=fmtClock(T);
