@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>冥想</title>
+<style>
+  :root{
+    --bg1:#0b1322; --bg2:#04060b;
+    --line:#dfe8f5; --dim:#7f8da3; --faint:#3a465a;
+    --glow:rgba(150,185,255,.55);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+    color:var(--line);
+    background:radial-gradient(ellipse at 50% 38%,var(--bg1) 0%,var(--bg2) 72%);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .screen{
+    position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    padding:max(24px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));
+  }
+  .screen.on{display:flex;animation:fade .8s ease both}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  /* ── 人物 ── */
+  .stage{position:relative;width:min(80vw,340px);aspect-ratio:400/420;flex:none}
+  .aura{
+    position:absolute;left:50%;top:44%;width:92%;aspect-ratio:1;margin:0;
+    transform:translate(-50%,-50%) scale(.82);border-radius:50%;
+    background:radial-gradient(circle,rgba(140,175,255,.22) 0%,rgba(140,175,255,.08) 45%,rgba(140,175,255,0) 70%);
+    border:1px solid rgba(160,190,255,.18);
+    will-change:transform;
+  }
+  .idle .aura{animation:idle 9s ease-in-out infinite}
+  @keyframes idle{0%,100%{transform:translate(-50%,-50%) scale(.82)}50%{transform:translate(-50%,-50%) scale(.95)}}
+  svg.fig{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  svg.fig *{fill:none;stroke:var(--line);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  svg.fig .shadow{stroke:none;fill:rgba(150,185,255,.10)}
+  svg.fig{filter:drop-shadow(0 0 6px var(--glow))}
+
+  /* ── 文字 ── */
+  h1{font-weight:300;letter-spacing:.9em;margin-right:-.9em;font-size:26px;margin-top:18px}
+  .sub{color:var(--dim);font-size:13px;letter-spacing:.3em;margin-top:10px}
+  .chips{display:flex;gap:10px;margin-top:30px}
+  .chip{
+    appearance:none;background:none;border:1px solid var(--faint);color:var(--dim);
+    font:inherit;font-size:13px;letter-spacing:.1em;padding:7px 16px;border-radius:999px;cursor:pointer;transition:.25s;
+  }
+  .chip:hover{border-color:var(--dim);color:var(--line)}
+  .chip.sel{border-color:var(--line);color:var(--line);box-shadow:0 0 14px rgba(150,185,255,.25)}
+  .btn{
+    appearance:none;background:none;border:1px solid var(--line);color:var(--line);
+    font:inherit;font-size:16px;letter-spacing:.5em;padding:14px 38px 14px 44px;border-radius:999px;cursor:pointer;
+    margin-top:26px;transition:.3s;
+  }
+  .btn:hover{box-shadow:0 0 24px rgba(150,185,255,.45);background:rgba(150,185,255,.07)}
+  .btn.ghost{border-color:var(--faint);color:var(--dim);font-size:13px;letter-spacing:.3em;padding:10px 26px 10px 30px;margin-top:18px}
+  .btn.ghost:hover{color:var(--line);border-color:var(--dim);box-shadow:none}
+  .link{
+    position:absolute;top:max(18px,env(safe-area-inset-top));right:22px;
+    appearance:none;background:none;border:none;color:var(--dim);font:inherit;font-size:13px;letter-spacing:.2em;cursor:pointer;padding:6px
+  }
+  .link:hover{color:var(--line)}
+  .note{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));font-size:11px;color:var(--faint);letter-spacing:.1em;text-align:center;padding:0 20px}
+
+  /* ── 冥想中 ── */
+  #phase{font-size:20px;font-weight:300;letter-spacing:.7em;margin-right:-.7em;height:30px;margin-top:14px;transition:opacity .6s}
+  #caption{color:var(--dim);font-size:15px;line-height:1.9;text-align:center;max-width:420px;min-height:60px;margin-top:8px;transition:opacity .8s}
+  #clock{font-size:13px;color:var(--faint);letter-spacing:.35em;margin-top:6px;font-variant-numeric:tabular-nums}
+
+  /* ── 完成 ── */
+  .sum{margin-top:22px;text-align:center;line-height:2.1;color:var(--dim);font-size:14px;letter-spacing:.12em}
+  .sum b{color:var(--line);font-weight:400;font-size:22px;letter-spacing:.15em}
+
+  /* ── 紀錄 ── */
+  #history{justify-content:flex-start;overflow-y:auto;padding-top:max(60px,env(safe-area-inset-top))}
+  .hwrap{width:min(100%,520px)}
+  .hwrap h2{font-weight:300;font-size:20px;letter-spacing:.6em;text-align:center;margin-right:-.6em}
+  .stats{display:flex;justify-content:space-around;margin:26px 0 22px;text-align:center}
+  .stats div{color:var(--dim);font-size:12px;letter-spacing:.2em}
+  .stats b{display:block;color:var(--line);font-weight:300;font-size:26px;letter-spacing:.05em;margin-bottom:2px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{color:var(--dim);font-weight:400;font-size:12px;letter-spacing:.2em;text-align:left;padding:8px 6px;border-bottom:1px solid var(--faint)}
+  td{padding:12px 6px;border-bottom:1px solid rgba(255,255,255,.05);font-variant-numeric:tabular-nums}
+  td.r,th.r{text-align:right}
+  .tag{color:var(--dim);font-size:11px;margin-left:6px}
+  .empty{text-align:center;color:var(--dim);padding:40px 0;letter-spacing:.2em;font-size:14px}
+  .hbtns{display:flex;justify-content:center;gap:14px;margin:26px 0 30px}
+  .hbtns .btn{margin-top:0}
+</style>
+</head>
+<body>
+
+<!-- ═══ 首頁 ═══ -->
+<section id="home" class="screen on idle">
+  <button class="link" id="openHistory">紀錄</button>
+  <div class="stage">
+    <div class="aura"></div>
+    <svg class="fig" viewBox="0 0 400 420" aria-label="打坐的線條人物"></svg>
+  </div>
+  <h1>冥想</h1>
+  <p class="sub">給自己一段安靜的時間</p>
+  <div class="chips" id="chips">
+    <button class="chip" data-min="3">3 分鐘</button>
+    <button class="chip sel" data-min="5">5 分鐘</button>
+    <button class="chip" data-min="10">10 分鐘</button>
+    <button class="chip" data-min="15">15 分鐘</button>
+  </div>
+  <button class="btn" id="startBtn">開始冥想</button>
+  <p class="note">建議戴上耳機、開啟聲音。語音引導使用瀏覽器內建的中文語音。</p>
+</section>
+
+<!-- ═══ 冥想中 ═══ -->
+<section id="session" class="screen">
+  <div class="stage">
+    <div class="aura" id="aura"></div>
+    <svg class="fig" viewBox="0 0 400 420"></svg>
+  </div>
+  <div id="phase">準備</div>
+  <div id="caption"></div>
+  <div id="clock">00:00</div>
+  <button class="btn ghost" id="endBtn">結束</button>
+</section>
+
+<!-- ═══ 完成 ═══ -->
+<section id="done" class="screen idle">
+  <div class="stage">
+    <div class="aura"></div>
+    <svg class="fig" viewBox="0 0 400 420"></svg>
+  </div>
+  <h1>完成</h1>
+  <div class="sum" id="sum"></div>
+  <button class="btn ghost" id="doneHome">回到首頁</button>
+</section>
+
+<!-- ═══ 紀錄 ═══ -->
+<section id="history" class="screen">
+  <button class="link" id="closeHistory">返回</button>
+  <div class="hwrap">
+    <h2>冥想紀錄</h2>
+    <div class="stats" id="stats"></div>
+    <div id="list"></div>
+    <div class="hbtns"><button class="btn ghost" id="clearBtn">清除全部紀錄</button></div>
+  </div>
+</section>
+
+<script>
+/* ───────── 人物（線條打坐）───────── */
+const FIGURE = `
+  <ellipse class="shadow" cx="200" cy="338" rx="130" ry="9"/>
+  <circle cx="200" cy="92" r="27"/>
+  <path d="M192 119 V132 M208 119 V132"/>
+  <path d="M192 133 C174 135 160 144 156 162 C148 196 130 242 116 284"/>
+  <path d="M208 133 C226 135 240 144 244 162 C252 196 270 242 284 284"/>
+  <path d="M164 176 C167 218 172 256 180 292"/>
+  <path d="M236 176 C233 218 228 256 220 292"/>
+  <path d="M104 286 q12 -10 24 0"/>
+  <path d="M272 286 q12 -10 24 0"/>
+  <path d="M180 292 C150 294 112 294 92 310 C84 318 98 330 124 330 C156 330 196 324 214 318"/>
+  <path d="M220 292 C250 294 288 294 308 310 C316 318 302 330 276 330 C244 330 204 324 186 318"/>
+  <path d="M124 330 C150 314 186 306 214 318"/>
+  <path d="M276 330 C250 314 214 306 186 318"/>
+`;
+document.querySelectorAll('svg.fig').forEach(s => s.innerHTML = FIGURE);
+
+/* ───────── 工具 ───────── */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,'0');
+const fmtClock = s => `${pad(Math.floor(s/60))}:${pad(Math.floor(s%60))}`;
+const fmtDur = s => { s=Math.round(s); const m=Math.floor(s/60), r=s%60; return m? `${m} 分 ${pad(r)} 秒` : `${r} 秒`; };
+function show(id){ document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===id)); }
+
+/* ───────── 音樂：以 Web Audio 即時合成（無需下載、無版權問題）───────── */
+const Music = (() => {
+  let ctx, master, srcs = [], timer = null, running = false;
+
+  function reverb(c){
+    const len = c.sampleRate*4.5, buf = c.createBuffer(2,len,c.sampleRate);
+    for(let ch=0; ch<2; ch++){ const d=buf.getChannelData(ch);
+      for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6); }
+    const cv=c.createConvolver(); cv.buffer=buf; return cv;
+  }
+  function osc(type,freq,detune=0){
+    const o=ctx.createOscillator(); o.type=type; o.frequency.value=freq; o.detune.value=detune; srcs.push(o); return o;
+  }
+  function lfo(rate,depth,target){
+    const o=osc('sine',rate), g=ctx.createGain(); g.gain.value=depth; o.connect(g); g.connect(target); o.start();
+  }
+
+  function start(){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    ctx.resume();
+    running = true;
+    master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+    master.gain.setTargetAtTime(0.9, ctx.currentTime, 2.5);
+
+    const bus = ctx.createGain(); bus.connect(master);
+    const rv = reverb(ctx), wet = ctx.createGain(); wet.gain.value = .55; rv.connect(wet); wet.connect(master);
+    bus.connect(rv);
+
+    // 低頻持續和弦（A 大調 add9，柔和）
+    const lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900; lp.connect(bus);
+    [110,164.81,220,277.18,329.63,493.88].forEach((f,i)=>{
+      [-7,6].forEach(dt=>{
+        const o=osc(i<2?'triangle':'sine',f,dt), g=ctx.createGain(); g.gain.value=i<2?.05:.028;
+        lfo(.03+Math.random()*.07, g.gain.value*.6, g.gain);   // 緩慢起伏
+        o.connect(g); g.connect(lp); o.start();
+      });
+    });
+
+    // 柔和海浪般的風聲（棕噪音）
+    const nb=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate), d=nb.getChannelData(0); let last=0;
+    for(let i=0;i<d.length;i++){ last=(last+.02*(Math.random()*2-1))/1.02; d[i]=last*3.2; }
+    const ns=ctx.createBufferSource(); ns.buffer=nb; ns.loop=true; srcs.push(ns);
+    const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=380; bp.Q.value=.6;
+    const ng=ctx.createGain(); ng.gain.value=.10;
+    lfo(.085,.07,ng.gain);
+    ns.connect(bp); bp.connect(ng); ng.connect(bus); ns.start();
+
+    // 偶爾出現的清脆鐘聲（五聲音階）
+    const scale=[440,493.88,554.37,659.25,739.99,880];
+    (function next(){
+      timer=setTimeout(()=>{ if(!running)return;
+        chime(scale[Math.floor(Math.random()*scale.length)], .045);
+        next();
+      }, 7000+Math.random()*8000);
+    })();
+
+    bowl(0.5);
+  }
+
+  function chime(f,vol){
+    if(!running) return;
+    const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain();
+    o.type='sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+5);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+5.2);
+  }
+  // 頌缽
+  function bowl(vol=.5, c=ctx){
+    if(!c) return;
+    const t=c.currentTime, out = c.destination;
+    [1,2.76,5.4,8.93].forEach((m,i)=>{
+      const o=c.createOscillator(), g=c.createGain();
+      o.type='sine'; o.frequency.value=196*m;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol/(i+1.6),t+.03);
+      g.gain.exponentialRampToValueAtTime(.0001,t+(7-i));
+      o.connect(g); g.connect(out); o.start(t); o.stop(t+7.2);
+    });
+  }
+  function duck(on){ if(master) master.gain.setTargetAtTime(on?.38:.9, ctx.currentTime, .6); }
+  function stop(fade=3){
+    if(!ctx) return; running=false; clearTimeout(timer);
+    const c=ctx, s=srcs; srcs=[]; ctx=null;
+    master.gain.cancelScheduledValues(c.currentTime);
+    master.gain.setTargetAtTime(0,c.currentTime,fade/3.5);
+    setTimeout(()=>{ s.forEach(o=>{try{o.stop()}catch(e){}}); c.close(); }, fade*1000+8000);
+  }
+  return { start, stop, duck, bowl:()=>bowl(.55), isOn:()=>running };
+})();
+
+/* ───────── 語音引導（瀏覽器 speechSynthesis，zh-TW）───────── */
+const Voice = (() => {
+  let voice=null, active=0;
+  const pick=()=>{ if(!('speechSynthesis' in window))return;
+    const vs=speechSynthesis.getVoices();
+    voice = vs.find(v=>/zh[-_]TW/i.test(v.lang)) || vs.find(v=>/zh[-_](HK|CN)|zh/i.test(v.lang)) || null; };
+  if('speechSynthesis' in window){ pick(); speechSynthesis.onvoiceschanged=pick; }
+  function speak(text){
+    if(!('speechSynthesis' in window)) return;
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='zh-TW'; if(voice) u.voice=voice;
+    u.rate=.78; u.pitch=.92; u.volume=1;
+    u.onstart=()=>{ active++; Music.duck(true); };
+    const end=()=>{ active=Math.max(0,active-1); if(!active) Music.duck(false); };
+    u.onend=end; u.onerror=end;
+    speechSynthesis.speak(u);
+  }
+  function cancel(){ if('speechSynthesis' in window) speechSynthesis.cancel(); active=0; }
+  return { speak, cancel };
+})();
+
+/* ───────── 引導腳本（依時長自動編排）───────── */
+const BREATH = { in:4, hold:2, out:6 }, CYCLE = 12, BREATH_START = 34;
+function buildCues(T){
+  const cues=[], add=(t,text,show=true)=>cues.push({t,text});
+  add(2, '歡迎來到這段冥想。請找一個舒服的姿勢坐好，讓背脊自然挺直。');
+  add(15,'輕輕閉上眼睛。讓肩膀放鬆，下巴微收，雙手自然放在膝上。');
+  add(28,'現在，我們一起做幾次深呼吸。');
+  // 引導式深呼吸：前 3 個循環
+  for(let k=0;k<3;k++){
+    const t0=BREATH_START+k*CYCLE;
+    add(t0,    k===0?'用鼻子，慢慢地吸氣':'吸氣');
+    add(t0+6,  k===0?'用嘴巴，緩緩地吐氣':'吐氣');
+  }
+  const closeStart=T-38;
+  const scanStart=BREATH_START+3*CYCLE+4;
+  const scan=['把注意力帶到頭頂，放鬆額頭、眼睛和下顎。','感受肩膀，讓它們隨著吐氣慢慢下沉。','留意胸口的起伏，不需要刻意控制，只是覺察。','讓腹部柔軟，隨著呼吸自然擴張與收縮。','放鬆雙手、雙腿，感受身體被地面穩穩地支撐。','現在，只要安靜地陪伴自己的呼吸。'];
+  const n=Math.max(2,Math.min(scan.length,Math.floor((closeStart-scanStart-10)/18)));
+  for(let i=0;i<n;i++) add(scanStart+i*18, scan[i]);
+  // 安靜陪伴期的輕聲提醒
+  const rem=['如果思緒飄走了，沒關係，輕輕地把注意力帶回呼吸。','吸氣，知道自己在吸氣；吐氣，知道自己在吐氣。','讓所有的想法像雲一樣經過，你只是安靜地看著。','此刻，沒有任何事需要完成。'];
+  let t=scanStart+n*18+30, r=0;
+  while(t<closeStart-20){ add(t, rem[r++%rem.length]); t+=55; }
+  // 收尾
+  add(closeStart,   '慢慢地，把呼吸帶回自然的節奏。');
+  add(closeStart+16,'輕輕動一動手指與腳趾，感受身體與空間的存在。');
+  add(closeStart+28,'準備好之後，緩緩睜開眼睛。');
+  return cues.sort((a,b)=>a.t-b.t);
+}
+
+/* ───────── 紀錄（localStorage）───────── */
+const KEY='meditation-log-v1';
+const Log={
+  all(){ try{ return JSON.parse(localStorage.getItem(KEY))||[]; }catch(e){ return []; } },
+  add(r){ try{ const a=this.all(); a.push(r); localStorage.setItem(KEY,JSON.stringify(a)); return true; }catch(e){ return false; } },
+  clear(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+};
+function dayKey(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function streak(list){
+  const days=new Set(list.map(r=>dayKey(new Date(r.start))));
+  let d=new Date(), n=0;
+  if(!days.has(dayKey(d))) d.setDate(d.getDate()-1);
+  while(days.has(dayKey(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+function renderHistory(){
+  const list=Log.all().sort((a,b)=>new Date(b.start)-new Date(a.start));
+  const total=list.reduce((s,r)=>s+r.actualSec,0);
+  $('stats').innerHTML=`
+    <div><b>${list.length}</b>總次數</div>
+    <div><b>${Math.round(total/60)}</b>累計分鐘</div>
+    <div><b>${streak(list)}</b>連續天數</div>`;
+  if(!list.length){ $('list').innerHTML='<div class="empty">還沒有紀錄，開始你的第一次冥想吧</div>'; return; }
+  const wd='日一二三四五六';
+  $('list').innerHTML='<table><thead><tr><th>日期</th><th>時間</th><th class="r">長度</th></tr></thead><tbody>'+
+    list.map(r=>{ const d=new Date(r.start);
+      return `<tr><td>${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} 週${wd[d.getDay()]}</td>
+        <td>${pad(d.getHours())}:${pad(d.getMinutes())}</td>
+        <td class="r">${fmtDur(r.actualSec)}${r.completed?'':'<span class="tag">提前結束</span>'}</td></tr>`;
+    }).join('')+'</tbody></table>';
+}
+
+/* ───────── 冥想流程 ───────── */
+let selMin=5, S=null, wakeLock=null;
+$('chips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip'); if(!b)return;
+  selMin=+b.dataset.min;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('sel',c===b));
+});
+
+function setCaption(t){ const c=$('caption'); c.style.opacity=0; setTimeout(()=>{c.textContent=t;c.style.opacity=1;},350); }
+function setPhase(t){ if($('phase').textContent!==t) $('phase').textContent=t; }
+const ease=x=>.5-.5*Math.cos(Math.PI*x);
+
+async function startSession(){
+  const T=selMin*60;
+  S={ T, cues:buildCues(T), idx:0, t0:Date.now(), start:new Date(), timer:null, raf:null, finished:false };
+  show('session');
+  $('caption').textContent=''; setPhase('準備'); $('clock').textContent=fmtClock(T);
+  try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
+  Music.start();
+  S.timer=setInterval(tick,250);
+  S.raf=requestAnimationFrame(animate);
+}
+function elapsed(){ return (Date.now()-S.t0)/1000; }
+
+function tick(){
+  if(!S) return;
+  const e=elapsed();
+  while(S.idx<S.cues.length && S.cues[S.idx].t<=e){
+    const c=S.cues[S.idx++]; Voice.speak(c.text);
+    // 只有較長的引導語顯示為字幕；吸氣/吐氣交給動畫
+    if(c.text.length>4) setCaption(c.text);
+  }
+  $('clock').textContent=fmtClock(Math.max(0,S.T-e));
+  if(e>=S.T) finish(true);
+}
+function animate(){
+  if(!S) return;
+  const e=elapsed(), aura=$('aura'), closeStart=S.T-38;
+  if(e>=BREATH_START && e<closeStart){
+    const p=(e-BREATH_START)%CYCLE; let s, label;
+    if(p<BREATH.in){ s=ease(p/BREATH.in); label='吸氣'; }
+    else if(p<BREATH.in+BREATH.hold){ s=1; label='停留'; }
+    else { s=1-ease((p-BREATH.in-BREATH.hold)/BREATH.out); label='吐氣'; }
+    aura.style.transform=`translate(-50%,-50%) scale(${.8+s*.38})`;
+    setPhase(label);
+  } else if(e<BREATH_START){
+    aura.style.transform='translate(-50%,-50%) scale(.82)'; setPhase(e<14?'準備':'放鬆');
+  } else {
+    aura.style.transform='translate(-50%,-50%) scale(.82)'; setPhase('回到當下');
+  }
+  S.raf=requestAnimationFrame(animate);
+}
+
+function finish(completed){
+  if(!S||S.finished) return; S.finished=true;
+  clearInterval(S.timer); cancelAnimationFrame(S.raf);
+  Voice.cancel();
+  const actual=Math.min(S.T,Math.round(elapsed()));
+  let saved=false;
+  if(actual>=10){
+    saved=Log.add({ id:Date.now(), start:S.start.toISOString(), plannedSec:S.T, actualSec:actual, completed });
+  }
+  if(completed){ Music.bowl(); Voice.speak('冥想完成。謝謝你，給了自己這段時間。'); }
+  Music.stop(completed?6:2);
+  if(wakeLock){ try{wakeLock.release()}catch(e){} wakeLock=null; }
+  const d=S.start;
+  $('sum').innerHTML = saved
+    ? `<b>${fmtDur(actual)}</b><br>${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())}　${pad(d.getHours())}:${pad(d.getMinutes())}<br>${completed?'已記錄到你的冥想紀錄':'提前結束，已記錄實際長度'}`
+    : (actual<10 ? `時間太短（不到 10 秒），未記錄` : `瀏覽器無法儲存紀錄（可能是隱私模式）`);
+  S=null;
+  show('done');
+}
+
+/* ───────── 事件 ───────── */
+$('startBtn').onclick=startSession;
+$('endBtn').onclick=()=>{ if(confirm('要提前結束這次冥想嗎？')) finish(false); };
+$('doneHome').onclick=()=>show('home');
+$('openHistory').onclick=()=>{ renderHistory(); show('history'); };
+$('closeHistory').onclick=()=>show('home');
+$('clearBtn').onclick=()=>{
+  if(confirm('確定要清除全部冥想紀錄嗎？此動作無法復原。')){ Log.clear(); renderHistory(); }
+};
+</script>
+</body>
+</html>
