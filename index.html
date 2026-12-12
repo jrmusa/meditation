@@ -61,6 +61,7 @@
   .btn:hover{box-shadow:0 0 24px rgba(150,185,255,.45);background:rgba(150,185,255,.07)}
   .btn.ghost{border-color:var(--faint);color:var(--dim);font-size:13px;letter-spacing:.3em;padding:10px 26px 10px 30px;margin-top:18px}
   .btn.ghost:hover{color:var(--line);border-color:var(--dim);box-shadow:none}
+  .row{display:flex;gap:14px}
   .link{
     position:absolute;top:max(18px,env(safe-area-inset-top));right:22px;
     appearance:none;background:none;border:none;color:var(--dim);font:inherit;font-size:13px;letter-spacing:.2em;cursor:pointer;padding:6px
@@ -124,7 +125,7 @@
   <div id="phase">準備</div>
   <div id="caption"></div>
   <div id="clock">00:00</div>
-  <button class="btn ghost" id="endBtn">結束</button>
+  <div class="row"><button class="btn ghost" id="pauseBtn">暫停</button><button class="btn ghost" id="endBtn">結束</button></div>
 </section>
 
 <!-- ═══ 完成 ═══ -->
@@ -253,6 +254,8 @@ const Music = (() => {
       o.connect(g); g.connect(out); o.start(t); o.stop(t+7.2);
     });
   }
+  function pause(){ if(ctx && running) ctx.suspend(); }
+  function resume(){ if(ctx && running) ctx.resume(); }
   function duck(on){ if(master) master.gain.setTargetAtTime(on?.38:.9, ctx.currentTime, .6); }
   function stop(fade=3){
     if(!ctx) return; running=false; clearTimeout(timer);
@@ -261,7 +264,7 @@ const Music = (() => {
     master.gain.setTargetAtTime(0,c.currentTime,fade/3.5);
     setTimeout(()=>{ s.forEach(o=>{try{o.stop()}catch(e){}}); c.close(); }, fade*1000+8000);
   }
-  return { start, stop, duck, bowl:()=>bowl(.55), isOn:()=>running };
+  return { start, stop, duck, pause, resume, bowl:()=>bowl(.55), isOn:()=>running };
 })();
 
 /* ───────── 語音引導（瀏覽器 speechSynthesis，zh-TW）───────── */
@@ -294,8 +297,10 @@ const Voice = (() => {
     try{ speechSynthesis.resume(); }catch(e){}
     speechSynthesis.speak(u);
   }
-  function cancel(){ if('speechSynthesis' in window) speechSynthesis.cancel(); active=0; }
-  return { speak, cancel, unlock };
+  function cancel(){ if('speechSynthesis' in window){ speechSynthesis.cancel(); try{speechSynthesis.resume()}catch(e){} } active=0; }
+  function pause(){ if('speechSynthesis' in window) try{speechSynthesis.pause()}catch(e){} }
+  function resume(){ if('speechSynthesis' in window) try{speechSynthesis.resume()}catch(e){} }
+  return { speak, cancel, unlock, pause, resume };
 })();
 
 /* ───────── 引導腳本（依時長自動編排）───────── */
@@ -374,18 +379,29 @@ const ease=x=>.5-.5*Math.cos(Math.PI*x);
 async function startSession(){
   const T=selMin*60;
   Voice.unlock();   // 必須在點擊事件內同步執行（iOS Safari）
-  S={ T, cues:buildCues(T), idx:0, t0:Date.now(), start:new Date(), timer:null, raf:null, finished:false };
+  S={ T, cues:buildCues(T), idx:0, t0:Date.now(), start:new Date(), pausedAt:0, pausedTotal:0, timer:null, raf:null, finished:false };
   show('session');
+  $('pauseBtn').textContent='暫停';
   $('caption').textContent=''; setPhase('準備'); $('clock').textContent=fmtClock(T);
   try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
   Music.start();
   S.timer=setInterval(tick,250);
   S.raf=requestAnimationFrame(animate);
 }
-function elapsed(){ return (Date.now()-S.t0)/1000; }
+function elapsed(){ return ((S.pausedAt||Date.now())-S.t0-S.pausedTotal)/1000; }
+function togglePause(){
+  if(!S||S.finished) return;
+  if(S.pausedAt){
+    S.pausedTotal+=Date.now()-S.pausedAt; S.pausedAt=0;
+    Music.resume(); Voice.resume(); $('pauseBtn').textContent='暫停';
+  } else {
+    S.pausedAt=Date.now();
+    Music.pause(); Voice.pause(); $('pauseBtn').textContent='繼續'; setPhase('已暫停');
+  }
+}
 
 function tick(){
-  if(!S) return;
+  if(!S||S.pausedAt) return;
   const e=elapsed();
   while(S.idx<S.cues.length && S.cues[S.idx].t<=e){
     const c=S.cues[S.idx++]; Voice.speak(c.text);
@@ -397,6 +413,7 @@ function tick(){
 }
 function animate(){
   if(!S) return;
+  if(S.pausedAt){ S.raf=requestAnimationFrame(animate); return; }
   const e=elapsed(), aura=$('aura'), closeStart=S.T-38;
   if(e>=BREATH_START && e<closeStart){
     const p=(e-BREATH_START)%CYCLE; let s, label;
@@ -417,6 +434,7 @@ function finish(completed){
   if(!S||S.finished) return; S.finished=true;
   clearInterval(S.timer); cancelAnimationFrame(S.raf);
   Voice.cancel();
+  if(S.pausedAt){ S.pausedTotal+=Date.now()-S.pausedAt; S.pausedAt=0; Music.resume(); }
   const actual=Math.min(S.T,Math.round(elapsed()));
   let saved=false;
   if(actual>=10){
@@ -435,6 +453,7 @@ function finish(completed){
 
 /* ───────── 事件 ───────── */
 $('startBtn').onclick=startSession;
+$('pauseBtn').onclick=togglePause;
 $('endBtn').onclick=()=>{ if(confirm('要提前結束這次冥想嗎？')) finish(false); };
 $('doneHome').onclick=()=>show('home');
 $('openHistory').onclick=()=>{ renderHistory(); show('history'); };
